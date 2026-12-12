@@ -146,7 +146,7 @@ async function boot() {
       S.token = r.token; localStorage.setItem('pm_token', r.token); S.tab = 'home'; boot();
     } catch (e) { $('#l_err').textContent = e.message; }
   };
-  $('#l_go').onclick = doLogin; $('#l_pw').onkeydown = (e) => e.key === 'Enter' && doLogin();
+  $('#l_go').onclick = doLogin; $('#l_pw').onkeydown = (e) => { if (e.key === 'Enter') doLogin(); };
   $('#l_eye').onclick = () => { const i = $('#l_pw'), show = i.type === 'password'; i.type = show ? 'text' : 'password'; $('#l_eye').textContent = show ? 'Hide' : 'Show'; };
 }
 
