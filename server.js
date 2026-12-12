@@ -437,6 +437,24 @@ app.post('/api/employees/:id/reset-password', auth, adminOnly, wrap((req, res) =
   res.json({ ok: true, password: pw });
 }));
 
+// Permanent delete (Owner only, inactive accounts only): removes the account and all of its records
+app.delete('/api/employees/:id', auth, ownerOnly, wrap((req, res) => {
+  const id = Number(req.params.id);
+  const u = db.prepare('SELECT * FROM users WHERE id=?').get(id);
+  if (!u || u.role === 'owner') throw err(404, 'Record not found.');
+  if (u.active) throw err(400, 'Deactivate this member before deleting permanently.');
+  db.transaction(() => {
+    for (const t of ['sessions', 'punches', 'punch_logs', 'overrides', 'leaves', 'corrections', 'payslip_requests']) db.prepare(`DELETE FROM ${t} WHERE user_id=?`).run(id);
+    db.prepare('DELETE FROM posts WHERE author_id=?').run(id);
+    db.prepare('DELETE FROM wishes WHERE from_id=? OR to_id=?').run(id, id);
+    db.prepare('DELETE FROM users WHERE id=?').run(id);
+    audit(req.user, 'employee_deleted', 'user', id, { emp_id: u.emp_id, name: u.name, role: u.role }, null);
+  })();
+  const dir = path.join(DATA_DIR, 'selfies');
+  for (const f of fs.readdirSync(dir)) if (f.startsWith(`${id}_`)) fs.rmSync(path.join(dir, f), { force: true });
+  res.json({ ok: true });
+}));
+
 // Attendance edit by HR/Manager/Owner (change status, waive late mark, change punch times)
 app.post('/api/attendance/edit', auth, adminOnly, wrap((req, res) => {
   const { user_id, date, status, waive_late, note, in_time, out_time } = req.body;

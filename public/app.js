@@ -470,7 +470,7 @@ V.team = async () => {
       <div class="row between"><div class="row">${avatar(e.name, 'sq')}<div><b>${esc(e.name)}</b> ${chip(esc(e.emp_id), 'blue')}<div class="muted tiny">${esc(e.email || '')}</div></div></div>${chip(ROLE[e.role].toUpperCase() + (e.active ? '' : ' · INACTIVE'), e.role === 'employee' ? '' : 'amber')}</div>
       <div class="row wrap small" style="margin-top:8px"><span>${esc(e.designation || '-')} • ${esc(e.dept || '-')}</span>${chip(esc(e.shift_name || 'Default shift'))}${chip(e.office_name ? '🏢 ' + esc(e.office_name) : '🌐 Anywhere Allowed', 'amber')}</div>
       <div class="row between wrap" style="margin-top:8px"><span class="muted small">${[e.phone && esc(e.phone), inr(e.base_salary)].filter(Boolean).join(' · ')}</span>
-      <div class="row">${canEdit(e) ? `<button class="btn sm" onclick="A.loginId(${e.id})">${icon('key')} Login ID</button><button class="iconbtn" title="Edit" aria-label="Edit" onclick="A.empForm(${e.id})">${icon('edit')}</button>${e.active ? `<button class="iconbtn danger" title="Deactivate" aria-label="Deactivate" onclick="A.deactivate(${e.id})">${icon('trash')}</button>` : ''}` : ''}</div></div></div>`).join('') || empty('team', 'No team members yet')}</div></div>`);
+      <div class="row">${canEdit(e) ? `<button class="btn sm" onclick="A.loginId(${e.id})">${icon('key')} Login ID</button><button class="iconbtn" title="Edit" aria-label="Edit" onclick="A.empForm(${e.id})">${icon('edit')}</button>${e.active ? `<button class="iconbtn danger" title="Deactivate" aria-label="Deactivate" onclick="A.deactivate(${e.id})">${icon('trash')}</button>` : ''}${!e.active && S.user.role === 'owner' ? `<button class="btn sm bad" onclick="A.purge(${e.id})">Delete Permanently</button>` : ''}` : ''}</div></div></div>`).join('') || empty('team', 'No team members yet')}</div></div>`);
   const q = $('#teamq');
   const filter = () => { S.teamQ = q.value; let n = 0; document.querySelectorAll('#main .member').forEach((el) => { const hit = el.dataset.q.includes(q.value.toLowerCase()); el.classList.toggle('hidden', !hit); if (hit) n++; }); $('#tcount').textContent = plural(n, 'member'); };
   q.oninput = filter; filter();
@@ -572,6 +572,13 @@ const A = {
     const e = S.team.find((x) => x.id === id);
     if (!confirm(`Deactivate ${e.name}? Their login will be disabled. All records will be retained.`)) return;
     act(async () => { await api('PUT', '/employees/' + id, { ...e, active: false }); toast('Member deactivated'); V.team(); });
+  },
+  purge(id) {
+    const e = S.team.find((x) => x.id === id);
+    const typed = prompt(`Permanently delete ${e.name}?\n\nAttendance, leave, pay slip and selfie records will be erased and cannot be recovered.\n\nType the Employee ID (${e.emp_id}) to confirm:`);
+    if (typed === null) return;
+    if (typed.trim().toLowerCase() !== e.emp_id.toLowerCase()) return toast('Employee ID does not match. Nothing was deleted.', true);
+    act(async () => { await api('DELETE', '/employees/' + id); toast('Member permanently deleted'); V.team(); });
   },
   apprTab(k) { S.sub.approvals = k; V.approvals(); },
   logout() { act(async () => { await api('POST', '/logout'); logoutLocal(); }); },
