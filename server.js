@@ -2,8 +2,8 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const path = require('path');
-const fs = require('fs');
-const { db, DATA_DIR, getSettings, setSetting, audit } = require('./lib/db');
+const { db, getSettings, setSetting, audit } = require('./lib/db');
+const selfies = require('./lib/selfies');
 const T = require('./lib/time');
 const { monthData, leaveBalance } = require('./lib/engine');
 const { buildMuster, buildPayslip, buildTeam } = require('./lib/reports');
@@ -84,7 +84,7 @@ function saveSelfie(user, date, kind, data, n = 1) {
   const buf = Buffer.from(m[1], 'base64');
   if (buf.length > 600 * 1024) throw err(400, 'The selfie image is too large.');
   const name = `${user.id}_${date}_${kind}${n}.jpg`;
-  fs.writeFileSync(path.join(DATA_DIR, 'selfies', name), buf);
+  selfies.save(name, user.id, date, buf);
   return name;
 }
 app.get('/api/punch/today', auth, wrap((req, res) => {
@@ -129,9 +129,9 @@ app.get('/api/selfie/:kind/:userId/:date', auth, wrap((req, res) => {
   if (uid !== req.user.id && !isAdmin(req.user)) throw err(403, 'You do not have permission to do this.');
   const m = /^(in|out)(\d)$/.exec(req.params.kind);
   if (!T.isDate(req.params.date) || !m) throw err(400, 'Invalid request.');
-  const f = path.join(DATA_DIR, 'selfies', `${uid}_${req.params.date}_${m[1]}${m[2]}.jpg`);
-  if (!fs.existsSync(f)) throw err(404, 'Record not found.');
-  res.sendFile(f);
+  const buf = selfies.read(`${uid}_${req.params.date}_${m[1]}${m[2]}.jpg`);
+  if (!buf) throw err(404, 'Selfie not found.');
+  res.type('image/jpeg').send(buf);
 }));
 
 // ---------- Attendance / reports ----------
@@ -450,8 +450,7 @@ app.delete('/api/employees/:id', auth, ownerOnly, wrap((req, res) => {
     db.prepare('DELETE FROM users WHERE id=?').run(id);
     audit(req.user, 'employee_deleted', 'user', id, { emp_id: u.emp_id, name: u.name, role: u.role }, null);
   })();
-  const dir = path.join(DATA_DIR, 'selfies');
-  for (const f of fs.readdirSync(dir)) if (f.startsWith(`${id}_`)) fs.rmSync(path.join(dir, f), { force: true });
+  selfies.removeUser(id);
   res.json({ ok: true });
 }));
 

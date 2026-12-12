@@ -21,10 +21,26 @@ The camera (selfie) and GPS work only over **HTTPS** (localhost is the exception
 (Render, Railway, or a VPS with Nginx/Caddy), open the site in Chrome and choose "Add to Home screen".
 
 ## Data on the server
-- Data is stored in the `data/` folder (`plymahal.db` and `selfies/`). Keep this folder on a **persistent disk**.
-  To use another location, set `DATA_DIR=/path/to/disk`.
-- Port: `PORT` environment variable (default 3000).
-- **Backup:** copy the `data/` folder.
+### Free and permanent: Turso (required on Render)
+1. Create a free account at https://turso.tech and create **two databases**, for example `plymahal` and `plymahal-selfies`.
+2. For each database, copy its URL (starts with `libsql://`) and create an auth token with read and write access.
+3. In Render > your service > **Environment**, add:
+
+| Key | Value |
+| --- | --- |
+| `TURSO_DATABASE_URL` | URL of `plymahal` |
+| `TURSO_AUTH_TOKEN` | token of `plymahal` |
+| `SELFIE_DATABASE_URL` | URL of `plymahal-selfies` |
+| `SELFIE_AUTH_TOKEN` | token of `plymahal-selfies` |
+
+Never put tokens in GitHub. On Render the app does not start without these four values.
+
+Selfies are kept for 365 days and capped at 4 GB (`SELFIE_KEEP_DAYS`, `SELFIE_MAX_MB`). Attendance records are not deleted by this.
+
+### Your own computer or server
+Without the four values, data is stored in the `data/` folder (change with `DATA_DIR`). Keep it on a persistent disk and back it up.
+
+Port: `PORT` environment variable (default 3000).
 
 ## Rules applied by the app
 - Roles: there is one Owner, who can create any number of HR and Manager accounts. HR and Managers can create employees and departments and edit records, but cannot create HR or Manager accounts.
@@ -38,5 +54,6 @@ The camera (selfie) and GPS work only over **HTTPS** (localhost is the exception
 - Every change is recorded in the Audit Log.
 
 ## Notes
+- Removing a member first deactivates the account. The Owner can then use Delete Permanently, which erases the account and all of its records.
 - All dates and times are in IST (Asia/Kolkata), whatever the server timezone.
 - If someone forgets their password, the Owner or HR can generate a new one from Team Management > Login ID.
