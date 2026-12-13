@@ -5,12 +5,13 @@ const path = require('path');
 const { db, getSettings, setSetting, audit } = require('./lib/db');
 const selfies = require('./lib/selfies');
 const T = require('./lib/time');
-const { monthData, leaveBalance } = require('./lib/engine');
+const { monthData, preload, leaveBalance } = require('./lib/engine');
 const { buildMuster, buildPayslip, buildTeam } = require('./lib/reports');
 
 const app = express();
 app.use(express.json({ limit: '3mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
 const ADMIN = ['owner', 'hr', 'manager'];
 const isAdmin = (u) => ADMIN.includes(u.role);
@@ -157,8 +158,9 @@ app.get('/api/report/daily', auth, wrap((req, res) => {
   const users = isAdmin(req.user)
     ? db.prepare("SELECT * FROM users WHERE active=1 AND role!='owner' ORDER BY name").all()
     : [req.user];
+  const pre = preload(ym);
   const rows = users.map(u => {
-    const md = monthData(u, ym);
+    const md = monthData(u, ym, { pre });
     const d = md.days.find(x => x.date === date);
     return { shift: md.shift.name, user_id: u.id, name: u.name, emp_id: u.emp_id, status: d.status, in: d.in, out: d.out, wh: d.wh, late: d.late, lateMin: d.lateMin, note: d.note, sessions: d.sessions || [], breakMin: d.breakMin || 0 };
   });
@@ -168,8 +170,9 @@ app.get('/api/dashboard', auth, adminOnly, wrap((req, res) => {
   const now = T.nowIST();
   const users = db.prepare("SELECT * FROM users WHERE active=1 AND role!='owner'").all();
   const c = { total: users.length, P: 0, HD: 0, A: 0, WO: 0, leave: 0, notIn: 0 };
+  const pre = preload(now.month);
   for (const u of users) {
-    const d = monthData(u, now.month).days.find(x => x.date === now.date);
+    const d = monthData(u, now.month, { pre }).days.find(x => x.date === now.date);
     if (!d) continue;
     if (d.status === 'P') c.P++; else if (d.status === 'HD') c.HD++; else if (d.status === 'WO') c.WO++;
     else if (d.status === 'PL' || d.status === 'CL') c.leave++; else if (d.status === 'A') c.A++; else c.notIn++;
@@ -302,8 +305,9 @@ app.get('/api/payslips/:id/pdf', auth, wrap(async (req, res) => {
 app.get('/api/payroll', auth, adminOnly, wrap((req, res) => {
   const ym = req.query.month || T.nowIST().month;
   if (!T.isYM(ym) || ym > T.nowIST().month) throw err(400, 'Invalid month.');
+  const pre = preload(ym);
   const rows = db.prepare("SELECT * FROM users WHERE active=1 AND role!='owner' ORDER BY name").all().map(u => {
-    const s = monthData(u, ym).summary;
+    const s = monthData(u, ym, { pre }).summary;
     return { user_id: u.id, name: u.name, emp_id: u.emp_id, email: u.email, bank_name: u.bank_name, base_salary: u.base_salary,
       P: s.P, HD: s.HD, WO: s.WO, PL: s.PL, A: s.A, payable: s.payable, days: s.daysInMonth, net: s.gross };
   });
@@ -419,8 +423,7 @@ app.put('/api/employees/:id', auth, adminOnly, wrap((req, res) => {
     const used = db.prepare("SELECT COUNT(*) c FROM users WHERE role='employee' AND active=1").get().c;
     if (used >= Number(getSettings().max_employees)) throw err(400, 'The employee limit has been reached.');
   }
-  db.prepare(`UPDATE users SET role=@role,name=@name,email=@email,phone=@phone,department_id=@department_id,designation=@designation,shift_id=@shift_id,office_id=@office_id,
-    base_salary=@base_salary,dob=@dob,doj=@doj,bank_name=@bank_name,account_no=@account_no,ifsc=@ifsc,active=@active WHERE id=@id`).run({ ...nv, active, id });
+  db.prepare(`UPDATE users SET ${Object.keys(nv).map((k) => `${k}=?`).join(',')},active=? WHERE id=?`).run(...Object.values(nv), active, id);
   const diff = {}; for (const k of Object.keys(nv)) if (String(u[k] ?? '') !== String(nv[k] ?? '')) diff[k] = [u[k], nv[k]];
   if (active !== u.active) diff.active = [u.active, active];
   audit(req.user, 'employee_updated', 'user', id, Object.fromEntries(Object.entries(diff).map(([k, v]) => [k, v[0]])), Object.fromEntries(Object.entries(diff).map(([k, v]) => [k, v[1]])));
