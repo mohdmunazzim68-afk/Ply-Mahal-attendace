@@ -32,6 +32,20 @@ function auth(req, res, next) {
 const adminOnly = (req, res, next) => (isAdmin(req.user) ? next() : res.status(403).json({ error: 'Only the Owner, HR or a Manager can do this.' }));
 const ownerOnly = (req, res, next) => (req.user.role === 'owner' ? next() : res.status(403).json({ error: 'Only the Owner can do this.' }));
 
+// Forgotten Owner password: add OWNER_RESET_PASSWORD in the hosting environment, deploy, then remove it.
+// Only someone with access to the hosting account can do this.
+function resetOwnerPassword(password) {
+  if (!password) return;
+  if (password.length < 6) return console.error('Owner reset: FAILED - OWNER_RESET_PASSWORD must be at least 6 characters.');
+  const owner = db.prepare("SELECT id, emp_id FROM users WHERE role='owner'").get();
+  if (!owner) return console.error('Owner reset: no Owner account exists yet. Open the app to create one.');
+  db.prepare('UPDATE users SET password_hash=?, active=1 WHERE id=?').run(bcrypt.hashSync(password, 10), owner.id);
+  db.prepare('DELETE FROM sessions WHERE user_id=?').run(owner.id);
+  audit(null, 'owner_password_reset', 'user', owner.id);
+  console.log(`Owner reset: DONE. Owner ID is "${owner.emp_id}". Now remove OWNER_RESET_PASSWORD from the environment.`);
+}
+resetOwnerPassword(process.env.OWNER_RESET_PASSWORD);
+
 // ---------- Setup & login ----------
 app.get('/api/setup', wrap((req, res) => {
   const has = db.prepare('SELECT COUNT(*) c FROM users').get().c > 0;
