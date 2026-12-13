@@ -405,23 +405,26 @@ app.put('/api/employees/:id', auth, adminOnly, wrap((req, res) => {
   if (!u || u.role === 'owner') throw err(404, 'Record not found.');
   if (u.role !== 'employee' && req.user.role !== 'owner') throw err(403, 'Only the Owner can edit HR or Manager accounts.');
   const b = req.body;
+  const role = b.role || u.role;
+  if (!['employee', 'hr', 'manager'].includes(role)) throw err(400, 'Invalid role.');
+  if (role !== u.role && req.user.role !== 'owner') throw err(403, 'Only the Owner can change a role.');
   const nv = {
-    name: str(b.name, 80) || u.name, email: str(b.email), phone: str(b.phone, 20), department_id: b.department_id || null,
+    role, name: str(b.name, 80) || u.name, email: str(b.email), phone: str(b.phone, 20), department_id: b.department_id || null,
     designation: str(b.designation, 80), shift_id: b.shift_id || null, office_id: b.office_id || null,
     base_salary: Number(b.base_salary) || 0, dob: str(b.dob, 10), doj: str(b.doj, 10),
     bank_name: str(b.bank_name, 80), account_no: str(b.account_no, 30), ifsc: str(b.ifsc, 15),
   };
   const active = b.active === undefined ? u.active : (b.active ? 1 : 0);
-  if (active && !u.active && u.role === 'employee') {
+  if (active && role === 'employee' && (!u.active || u.role !== 'employee')) {
     const used = db.prepare("SELECT COUNT(*) c FROM users WHERE role='employee' AND active=1").get().c;
     if (used >= Number(getSettings().max_employees)) throw err(400, 'The employee limit has been reached.');
   }
-  db.prepare(`UPDATE users SET name=@name,email=@email,phone=@phone,department_id=@department_id,designation=@designation,shift_id=@shift_id,office_id=@office_id,
+  db.prepare(`UPDATE users SET role=@role,name=@name,email=@email,phone=@phone,department_id=@department_id,designation=@designation,shift_id=@shift_id,office_id=@office_id,
     base_salary=@base_salary,dob=@dob,doj=@doj,bank_name=@bank_name,account_no=@account_no,ifsc=@ifsc,active=@active WHERE id=@id`).run({ ...nv, active, id });
   const diff = {}; for (const k of Object.keys(nv)) if (String(u[k] ?? '') !== String(nv[k] ?? '')) diff[k] = [u[k], nv[k]];
   if (active !== u.active) diff.active = [u.active, active];
   audit(req.user, 'employee_updated', 'user', id, Object.fromEntries(Object.entries(diff).map(([k, v]) => [k, v[0]])), Object.fromEntries(Object.entries(diff).map(([k, v]) => [k, v[1]])));
-  if (!active) db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
+  if (!active || role !== u.role) db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
   res.json({ ok: true });
 }));
 app.post('/api/employees/:id/reset-password', auth, adminOnly, wrap((req, res) => {

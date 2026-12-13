@@ -671,6 +671,7 @@ const A = {
       ${!id && S.user.role === 'owner' ? `<div class="authbox"><label class="row" style="margin:0;color:var(--text)"><input type="checkbox" id="f_auth" onchange="document.getElementById('f_rolebox').classList.toggle('hidden', !this.checked)"> <b>Authorize as HR / Manager</b></label>
         <div class="muted tiny">Grants access to team, leave, attendance, shifts and payroll. HR/Managers cannot create other HR/Managers.</div>
         <div id="f_rolebox" class="hidden"><label>Role</label><select id="f_role"><option value="hr">HR</option><option value="manager">Manager</option></select></div></div>` : ''}
+      ${id && S.user.role === 'owner' ? `<label>Role (controls permissions)</label><select id="f_role">${['employee', 'hr', 'manager'].map((r) => `<option value="${r}" ${e.role === r ? 'selected' : ''}>${ROLE[r]}</option>`).join('')}</select>` : ''}
       <label>Full Name *</label><input id="f_name" value="${esc(e.name || '')}">
       ${id ? '' : `<label>Employee ID (blank = auto)</label><input id="f_eid"><label>Password (blank = auto)</label><input id="f_pw">`}
       <div class="grid2"><div><label>Phone</label><input id="f_phone" value="${esc(e.phone || '')}"></div><div><label>Email</label><input id="f_email" value="${esc(e.email || '')}"></div>
@@ -686,7 +687,7 @@ const A = {
   async saveEmp(id) {
     const b = { name: val('f_name'), phone: val('f_phone'), email: val('f_email'), designation: val('f_des'), department_id: Number(val('f_dep')) || null, shift_id: Number(val('f_shift')) || null, office_id: Number(val('f_off')) || null, base_salary: val('f_sal'), dob: val('f_dob'), doj: val('f_doj') };
     try {
-      if (id) { Object.assign(b, { bank_name: val('f_bank'), account_no: val('f_acc'), ifsc: val('f_ifsc'), active: val('f_act') }); await api('PUT', '/employees/' + id, b); closeModal(); toast('Changes saved'); }
+      if (id) { Object.assign(b, { bank_name: val('f_bank'), account_no: val('f_acc'), ifsc: val('f_ifsc'), active: val('f_act') }); if (document.getElementById('f_role')) b.role = val('f_role'); await api('PUT', '/employees/' + id, b); closeModal(); toast('Changes saved'); }
       else {
         b.role = val('f_auth') ? val('f_role') : 'employee'; b.emp_id = val('f_eid'); b.password = val('f_pw');
         const r = await api('POST', '/employees', b); closeModal();
